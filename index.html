@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle financeiro</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f1;--card:#fff;--tx:#14282a;--mu:#5a6f70;--ln:#d5dfdd;--ac:#0f6b62;--up:#137a3d;--dn:#b3332b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b1c;--card:#172728;--tx:#e6efed;--mu:#94aaa8;--ln:#2b4041;--ac:#4cc0b0;--up:#52c87f;--dn:#f07d73}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:20px}
+section{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:18px;margin-bottom:16px}
+h1{font-size:26px}h2{font-size:18px;margin:0 0 12px}
+.g{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:grid;gap:3px;color:var(--mu);font-size:13px;flex:1 1 140px}
+input,select,button{font:inherit;padding:8px;border-radius:6px;border:1px solid var(--ln);background:var(--card);color:var(--tx);min-width:0}
+button{background:var(--ac);color:var(--card);border:0;cursor:pointer}
+button.x{background:none;color:var(--dn)}
+.k{flex:1 1 150px}.k b{display:block;font-size:22px}.k span,small{color:var(--mu)}
+.w{overflow-x:auto}table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--ln);white-space:nowrap}
+td input{width:100px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.bar{height:8px;background:var(--ln);border-radius:4px;margin:4px 0 12px}.bar i{display:block;height:100%;background:var(--ac);border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>Controle financeiro</h1>
+
+<section>
+<h2>Minha renda mensal</h2>
+<div class="g">
+<label>Salário bruto (R$)<input id="bruto" type="number" min="0" step="0.01"></label>
+<label>Salário líquido (R$)<input id="liq" type="number" min="0" step="0.01"></label>
+</div>
+<div class="g" id="res" style="margin-top:16px"></div>
+</section>
+
+<section>
+<h2>Gastos e aportes do mês</h2>
+<form class="g" id="fg">
+<label>Descrição<input name="d" required placeholder="Aluguel, cinema..."></label>
+<label>Categoria<select name="c"><option>Gastos fixos</option><option>Lazer</option><option>Investimentos</option><option>Outros</option></select></label>
+<label>Valor (R$)<input name="v" type="number" min="0.01" step="0.01" required></label>
+<button>Adicionar</button>
+</form>
+<div id="bars" style="margin-top:16px"></div>
+<div class="w"><table id="tg"></table></div>
+</section>
+
+<section>
+<h2>Meus investimentos em ações</h2>
+<form class="g" id="fa">
+<label>Código da ação<input name="t" required pattern="[A-Za-z0-9]{4,7}" placeholder="PETR4"></label>
+<label>Quantidade<input name="q" type="number" min="1" step="1" required></label>
+<label>Preço médio pago (R$)<input name="p" type="number" min="0.01" step="0.01" required></label>
+<button>Adicionar ação</button>
+</form>
+<div class="g" style="margin-top:12px">
+<label>Token da brapi.dev (gratuito)<input id="token" type="password"></label>
+<button id="att">Atualizar cotações</button>
+</div>
+<small id="msg">PETR4, VALE3, ITUB4 e MGLU3 funcionam sem token. Você também pode digitar o preço atual na tabela.</small>
+<div class="g" id="cart" style="margin-top:12px"></div>
+<div class="w"><table id="ta"></table></div>
+</section>
+
+<section class="g">
+<button id="exp">Baixar backup</button>
+<label>Restaurar backup<input id="imp" type="file" accept=".json"></label>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='financas-v1';
+let s={bruto:'',liq:'',token:'',g:[],a:[]};
+try{s={...s,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+const R=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const P=n=>(n>0?'+':'')+n.toFixed(2).replace('.',',')+'%';
+const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const cls=n=>n>0?'up':n<0?'dn':'';
+const kpi=(l,v,c='')=>`<div class="k"><span>${l}</span><b class="${c}">${v}</b></div>`;
+
+function draw(){
+  const b=+s.bruto||0,l=+s.liq||0,tot=s.g.reduce((x,i)=>x+i.v,0);
+  $('res').innerHTML=kpi('Descontos (bruto − líquido)',b&&l?R(b-l):'–')+kpi('Total lançado',R(tot))+kpi('Sobra do líquido',R(l-tot),cls(l-tot));
+  $('bars').innerHTML=['Gastos fixos','Lazer','Investimentos','Outros'].map(c=>{
+    const v=s.g.filter(i=>i.c===c).reduce((x,i)=>x+i.v,0),pc=l?v/l*100:0;
+    return `<div>${c}: <b>${R(v)}</b> <small>${pc.toFixed(1).replace('.',',')}% do líquido</small><div class="bar"><i style="width:${Math.min(pc,100)}%"></i></div></div>`}).join('');
+  $('tg').innerHTML=s.g.length?'<tr><th>Descrição<th>Categoria<th>Valor<th></tr>'+s.g.map((i,n)=>`<tr><td>${esc(i.d)}<td>${esc(i.c)}<td>${R(i.v)}<td><button class="x" data-g="${n}">Excluir</button>`).join(''):'<tr><td>Nenhum lançamento ainda. Adicione o primeiro acima.';
+  let inv=0,atual=0;
+  const rows=s.a.map((a,n)=>{
+    const custo=a.q*a.p,val=a.now?a.q*a.now:null;
+    if(val!==null){inv+=custo;atual+=val}
+    const d=val===null?null:val-custo;
+    return `<tr><td><b>${esc(a.t)}</b><td class="${cls(d)}"><b>${d===null?'⚠ Sem cotação: digite o preço atual':(d>0?'▲ Valorizou ':d<0?'▼ Desvalorizou ':'Estável ')+R(d)+' ('+P(d/custo*100)+')'}</b><td>${a.q}<td>${R(a.p)}<td><input type="number" step="0.01" data-now="${n}" value="${a.now||''}" aria-label="Preço atual"><br><small>${esc(a.when||'')}</small><td class="${cls(a.dia)}">${a.dia==null?'–':P(a.dia)}<td>${val===null?'–':R(val)}<td><button class="x" data-a="${n}">Excluir</button>`});
+  $('ta').innerHTML=s.a.length?'<tr><th>Ação<th>Está valorizando?<th>Qtd.<th>Preço médio<th>Preço atual<th>No dia<th>Valor hoje<th></tr>'+rows.join(''):'<tr><td>Nenhuma ação cadastrada.';
+  $('cart').innerHTML=kpi('Investido (com cotação)',R(inv))+kpi('Valor atual',R(atual))+kpi('Ganho ou perda',R(atual-inv)+(inv?' ('+P((atual-inv)/inv*100)+')':''),cls(atual-inv));
+}
+
+async function atualizar(){
+  if(!s.a.length)return;
+  $('att').disabled=true;$('msg').textContent='Buscando cotações...';
+  const falhas=[];
+  for(const a of s.a){
+    try{
+      const r=await fetch('https://brapi.dev/api/quote/'+a.t+(s.token?'?token='+encodeURIComponent(s.token):''));
+      if(!r.ok)throw r.status===401?'token ausente ou inválido':r.status===404?'código não encontrado':r.status===429?'limite de consultas atingido':'erro '+r.status;
+      const q=(await r.json()).results[0];
+      if(!q.regularMarketPrice)throw 'sem preço disponível';
+      a.now=q.regularMarketPrice;a.dia=q.regularMarketChangePercent;
+      a.when='consulta '+new Date().toLocaleString('pt-BR');
+    }catch(e){falhas.push(a.t+' ('+(typeof e==='string'?e:'sem conexão com a brapi.dev')+')')}
+  }
+  save();draw();$('att').disabled=false;
+  $('msg').textContent=falhas.length?'Não consegui atualizar: '+falhas.join(', ')+'. Se for falta de conexão, baixe o arquivo e abra direto no Chrome ou Edge, fora da pré-visualização.':'Cotações atualizadas (podem ter atraso de cerca de 30 minutos no plano gratuito).';
+}
+
+for(const k of ['bruto','liq','token']){$(k).value=s[k];$(k).oninput=e=>{s[k]=e.target.value;save();draw()}}
+$('fg').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));s.g.push({d:f.d,c:f.c,v:+f.v});e.target.reset();save();draw()};
+$('fa').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));s.a.push({t:f.t.toUpperCase(),q:+f.q,p:+f.p});e.target.reset();save();draw();atualizar()};
+document.onclick=e=>{const d=e.target.dataset;for(const k of ['g','a'])if(d[k]!==undefined){s[k].splice(+d[k],1);save();draw()}};
+document.onchange=e=>{const n=e.target.dataset.now;if(n!==undefined){const a=s.a[n];a.now=+e.target.value||0;a.dia=null;a.when='digitado por você';save();draw()}};
+$('att').onclick=atualizar;
+$('exp').onclick=()=>{const x=document.createElement('a');x.href=URL.createObjectURL(new Blob([JSON.stringify({...s,token:''})],{type:'application/json'}));x.download='backup-financas.json';x.click()};
+$('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.g)||!Array.isArray(d.a))throw 0;const num=a=>({t:String(a.t).replace(/[^A-Z0-9]/g,''),q:+a.q,p:+a.p,now:+a.now||0,dia:a.dia==null?null:+a.dia,when:a.when});s={bruto:d.bruto,liq:d.liq,token:s.token,g:d.g.map(i=>({d:i.d,c:i.c,v:+i.v})),a:d.a.map(num)};save();$('bruto').value=s.bruto;$('liq').value=s.liq;draw()}catch(x){alert('Arquivo de backup inválido.')}};
+draw();atualizar();
+setInterval(atualizar,30*60*1000);
+$("token").onchange=atualizar;
+</script>
+</body>
+</html>
